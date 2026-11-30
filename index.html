@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thai Sacred Temples Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f7f4ee;
+    --panel: #fffdf9;
+    --ink: #1f1b16;
+    --muted: #6f665b;
+    --line: #e6dfd3;
+    --accent: #8a5a1f;
+    --hover: #f1ebe0;
+    --isaan: #c2410c;
+    --east: #0e7490;
+    --north: #15803d;
+    --central: #7c3aed;
+    --south: #b91c1c;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 14px/1.5 Inter, system-ui, -apple-system, sans-serif;
+    display: grid; grid-template-columns: 400px 1fr; height: 100vh; overflow: hidden;
+  }
+  #map { height: 100vh; background: #e8e4dc; }
+
+  aside {
+    background: var(--panel); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0; z-index: 2;
+  }
+  header { padding: 20px 20px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font: 600 22px/1.2 Fraunces, Georgia, serif; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  #search {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; font: inherit; color: var(--ink);
+  }
+  #search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    border: 1px solid var(--line); background: #fff; border-radius: 999px;
+    padding: 4px 10px; font: 500 12px Inter, sans-serif; cursor: pointer; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chip[aria-pressed="false"] { opacity: .45; }
+
+  #list { overflow-y: auto; flex: 1; padding: 4px 0 20px; }
+  .region-h {
+    position: sticky; top: 0; background: var(--panel); z-index: 1;
+    padding: 14px 20px 6px; font: 600 11px Inter, sans-serif; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px;
+  }
+  .region-h .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .item {
+    display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; color: inherit;
+    padding: 8px 20px 8px 36px; cursor: pointer; position: relative;
+  }
+  .item:hover, .item.active { background: var(--hover); }
+  .item::before {
+    content: ""; position: absolute; left: 20px; top: 15px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--c);
+  }
+  .item.approx::before { background: #fff; border: 2px dashed var(--c); width: 6px; height: 6px; }
+  .item.area::before { background: transparent; border: 2px solid var(--c); opacity: .6; }
+  .item .n { font-weight: 500; }
+  .item .p { color: var(--muted); font-size: 12px; }
+  .empty { padding: 20px; color: var(--muted); }
+
+  #detail { display: none; overflow-y: auto; flex: 1; padding: 16px 20px 28px; }
+  aside.show-detail #list, aside.show-detail header .filters { display: none; }
+  aside.show-detail #detail { display: block; }
+  .back {
+    border: 0; background: none; color: var(--accent); font: 500 13px Inter, sans-serif;
+    padding: 0; cursor: pointer; margin-bottom: 12px;
+  }
+  .tag {
+    display: inline-block; font: 600 11px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase;
+    color: #fff; padding: 3px 8px; border-radius: 4px; margin-bottom: 8px;
+  }
+  #detail h2 { font: 600 24px/1.2 Fraunces, Georgia, serif; margin: 0 0 4px; }
+  #detail .prov { color: var(--muted); margin: 0 0 4px; }
+  #detail .focus { font-weight: 500; margin: 8px 0 14px; color: var(--accent); }
+  #detail .group { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  #detail p.body { margin: 0 0 12px; }
+  .note {
+    font-size: 12px; color: var(--muted); background: var(--hover); border-radius: 6px;
+    padding: 8px 10px; margin: 0 0 14px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 18px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    padding: 8px 12px; border-radius: 8px; font: 500 13px Inter, sans-serif;
+    border: 1px solid var(--line); color: var(--ink); background: #fff;
+  }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn:hover { filter: brightness(.95); }
+
+  .legend {
+    background: rgba(255,253,249,.95); padding: 8px 10px; border-radius: 8px; box-shadow: var(--shadow);
+    font: 12px Inter, sans-serif; color: var(--ink); line-height: 1.7;
+  }
+  .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .leaflet-tooltip { font: 500 12px Inter, sans-serif; }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+    #map { height: 45vh; grid-row: 1; }
+    aside { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); min-height: 0; }
+    header { padding: 14px 16px 10px; }
+    h1 { font-size: 19px; }
+    .sub { display: none; }
+    .item { padding-left: 32px; padding-right: 16px; }
+    .item::before { left: 16px; }
+    .region-h { padding-left: 16px; }
+    #detail { padding: 14px 16px 24px; }
+    .legend { display: none; }
+  }
+</style>
+</head>
+<body>
+<aside id="side">
+  <header>
+    <h1>Thailand's Sacred Underground</h1>
+    <p class="sub">Occult, animist and amulet temples from the field guide. Click a pin or a name to read about it.</p>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search temples, monks, amulets…" autocomplete="off">
+      <div class="chips" id="chips"></div>
+    </div>
+  </header>
+  <div id="list"></div>
+  <div id="detail"></div>
+</aside>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="temples.js"></script>
+<script>
+const REGIONS = {
+  isaan:   { label: "Isaan (Northeast)",        color: "var(--isaan)",   hex: "#c2410c" },
+  east:    { label: "Eastern Seaboard",         color: "var(--east)",    hex: "#0e7490" },
+  north:   { label: "North (Lanna)",            color: "var(--north)",   hex: "#15803d" },
+  central: { label: "Bangkok → Surat Thani",    color: "var(--central)", hex: "#7c3aed" },
+  south:   { label: "Deep South",               color: "var(--south)",   hex: "#b91c1c" },
+};
+const temples = window.TEMPLES;
+const active = new Set(Object.keys(REGIONS));
+let query = "";
+let selectedId = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// --- Map ---
+const map = L.map("map", { zoomControl: true }).setView([13.2, 101], 6);
+const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  maxZoom: 19,
+}).addTo(map);
+const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
+  maxZoom: 19,
+});
+L.control.layers({ "Map": streets, "Satellite": satellite }, null, { position: "topright" }).addTo(map);
+
+const legend = L.control({ position: "bottomright" });
+legend.onAdd = () => {
+  const d = L.DomUtil.create("div", "legend");
+  d.innerHTML = Object.values(REGIONS).map(r => `<div><span style="background:${r.hex}"></span>${r.label}</div>`).join("") +
+    `<div style="margin-top:4px;color:#6f665b"><span style="background:#fff;border:2px dashed #6f665b;width:8px;height:8px"></span>Approximate location</div>`;
+  return d;
+};
+legend.addTo(map);
+
+const markers = {};
+temples.forEach(t => {
+  const c = REGIONS[t.region].hex;
+  let m;
+  if (t.precision === "area") {
+    m = L.circle([t.lat, t.lng], { radius: 9000, color: c, weight: 1.5, fillColor: c, fillOpacity: .12, dashArray: "4 4" });
+  } else if (t.precision === "approx") {
+    m = L.circleMarker([t.lat, t.lng], { radius: 7, color: c, weight: 2.5, fillColor: "#fff", fillOpacity: 1, dashArray: "3 3" });
+  } else {
+    m = L.circleMarker([t.lat, t.lng], { radius: 7, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1 });
+  }
+  m.bindTooltip(t.name, { direction: "top", offset: [0, -6] });
+  m.on("click", () => select(t.id, false));
+  markers[t.id] = m;
+});
+
+// --- Filters ---
+const chips = document.getElementById("chips");
+Object.entries(REGIONS).forEach(([k, r]) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.setAttribute("aria-pressed", "true");
+  b.innerHTML = `<span class="dot" style="background:${r.hex}"></span>${r.label}`;
+  b.onclick = () => {
+    active.has(k) ? active.delete(k) : active.add(k);
+    b.setAttribute("aria-pressed", active.has(k));
+    render();
+  };
+  chips.appendChild(b);
+});
+document.getElementById("search").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); render(); });
+
+const matches = t => active.has(t.region) &&
+  (!query || [t.name, t.province, t.focus, t.text, t.group].join(" ").toLowerCase().includes(query));
+
+function render() {
+  const list = document.getElementById("list");
+  const shown = temples.filter(matches);
+  temples.forEach(t => {
+    const m = markers[t.id];
+    if (shown.includes(t)) m.addTo(map); else m.remove();
+  });
+  if (!shown.length) { list.innerHTML = `<div class="empty">No temples match.</div>`; return; }
+  list.innerHTML = Object.entries(REGIONS).map(([k, r]) => {
+    const items = shown.filter(t => t.region === k);
+    if (!items.length) return "";
+    return `<div class="region-h"><span class="dot" style="background:${r.hex}"></span>${r.label} · ${items.length}</div>` +
+      items.map(t => `<button class="item ${t.precision}${t.id === selectedId ? " active" : ""}" style="--c:${r.hex}" data-id="${t.id}">
+        <div class="n">${esc(t.name)}</div><div class="p">${esc(t.province)}</div></button>`).join("");
+  }).join("");
+  list.querySelectorAll(".item").forEach(el => el.onclick = () => select(el.dataset.id, true));
+}
+
+// --- Detail ---
+function select(id, fly) {
+  const t = temples.find(x => x.id === id);
+  if (!t) return;
+  selectedId = id;
+  const r = REGIONS[t.region];
+  const gq = encodeURIComponent(t.mapsQuery);
+  const note = t.precision === "approx"
+    ? `<div class="note">📍 The pin is approximate. Use “Open in Google Maps” for the exact location.</div>`
+    : t.precision === "area"
+    ? `<div class="note">📍 This entry covers a district or region rather than one site; the circle marks the general area.</div>` : "";
+  document.getElementById("detail").innerHTML = `
+    <button class="back" id="back">← All temples</button>
+    <div><span class="tag" style="background:${r.hex}">${r.label}</span></div>
+    <h2>${esc(t.name)}</h2>
+    <p class="prov">${esc(t.province)}</p>
+    ${t.group ? `<p class="group">Part of: ${esc(t.group)}</p>` : ""}
+    <p class="focus">${esc(t.focus)}</p>
+    <div class="actions">
+      <a class="btn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${gq}">Open in Google Maps ↗</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${gq}">Directions ↗</a>
+    </div>
+    ${note}
+    ${t.text.split(/\n\s*\n/).map(p => `<p class="body">${esc(p)}</p>`).join("")}
+  `;
+  document.getElementById("back").onclick = closeDetail;
+  document.getElementById("side").classList.add("show-detail");
+  document.getElementById("detail").scrollTop = 0;
+  if (history.replaceState) history.replaceState(null, "", "#" + id);
+  const zoom = t.precision === "area" ? 10 : 13;
+  if (fly || map.getZoom() < 8) map.flyTo([t.lat, t.lng], Math.max(map.getZoom(), zoom), { duration: .8 });
+  markers[t.id].openTooltip();
+}
+
+function closeDetail() {
+  selectedId = null;
+  document.getElementById("side").classList.remove("show-detail");
+  if (history.replaceState) history.replaceState(null, "", location.pathname);
+  render();
+}
+
+render();
+window.addEventListener("hashchange", () => {
+  const id = location.hash.slice(1);
+  if (id && id !== selectedId) select(id, true);
+});
+const initial = location.hash.slice(1);
+if (initial && temples.some(t => t.id === initial)) select(initial, true);
+else map.fitBounds(L.featureGroup(Object.values(markers)).getBounds(), { padding: [30, 30] });
+</script>
+</body>
+</html>
