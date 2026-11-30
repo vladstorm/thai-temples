@@ -6,7 +6,7 @@
 <title>Thai Sacred Temples Map</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #f7f4ee;
@@ -73,6 +73,12 @@
   .item.area::before { background: transparent; border: 2px solid var(--c); opacity: .6; }
   .item .n { font-weight: 500; }
   .item .p { color: var(--muted); font-size: 12px; }
+  .item .th { font: 13px/1.4 "Noto Sans Thai", sans-serif; color: var(--ink); opacity: .75; }
+  .item .rv { color: var(--accent); white-space: nowrap; }
+  #detail .thai { font: 500 18px/1.4 "Noto Sans Thai", sans-serif; margin: 0 0 6px; }
+  #detail .reviews { margin: 4px 0 6px; font-weight: 500; }
+  #detail .reviews a { color: var(--accent); text-decoration: none; }
+  #detail .reviews a:hover { text-decoration: underline; }
   .empty { padding: 20px; color: var(--muted); }
 
   #detail { display: none; overflow-y: auto; flex: 1; padding: 16px 20px 28px; }
@@ -174,7 +180,8 @@ const legend = L.control({ position: "bottomright" });
 legend.onAdd = () => {
   const d = L.DomUtil.create("div", "legend");
   d.innerHTML = Object.values(REGIONS).map(r => `<div><span style="background:${r.hex}"></span>${r.label}</div>`).join("") +
-    `<div style="margin-top:4px;color:#6f665b"><span style="background:#fff;border:2px dashed #6f665b;width:8px;height:8px"></span>Approximate location</div>`;
+    `<div style="margin-top:4px;color:#6f665b"><span style="background:#fff;border:2px dashed #6f665b;width:8px;height:8px"></span>Approximate location</div>` +
+    `<div style="color:#6f665b"><span style="background:rgba(111,102,91,.25);border:2px dotted #6f665b;width:8px;height:8px"></span>Area, no single site</div>`;
   return d;
 };
 legend.addTo(map);
@@ -184,7 +191,7 @@ temples.forEach(t => {
   const c = REGIONS[t.region].hex;
   let m;
   if (t.precision === "area") {
-    m = L.circle([t.lat, t.lng], { radius: 9000, color: c, weight: 1.5, fillColor: c, fillOpacity: .12, dashArray: "4 4" });
+    m = L.circleMarker([t.lat, t.lng], { radius: 7, color: c, weight: 2, fillColor: c, fillOpacity: .25, dashArray: "2 3" });
   } else if (t.precision === "approx") {
     m = L.circleMarker([t.lat, t.lng], { radius: 7, color: c, weight: 2.5, fillColor: "#fff", fillOpacity: 1, dashArray: "3 3" });
   } else {
@@ -211,7 +218,9 @@ Object.entries(REGIONS).forEach(([k, r]) => {
 document.getElementById("search").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); render(); });
 
 const matches = t => active.has(t.region) &&
-  (!query || [t.name, t.province, t.focus, t.text, t.group].join(" ").toLowerCase().includes(query));
+  (!query || [t.name, t.thai, t.province, t.focus, t.text, t.group].join(" ").toLowerCase().includes(query));
+
+const fmtReviews = n => n.toLocaleString("en-US");
 
 function render() {
   const list = document.getElementById("list");
@@ -226,7 +235,9 @@ function render() {
     if (!items.length) return "";
     return `<div class="region-h"><span class="dot" style="background:${r.hex}"></span>${r.label} · ${items.length}</div>` +
       items.map(t => `<button class="item ${t.precision}${t.id === selectedId ? " active" : ""}" style="--c:${r.hex}" data-id="${t.id}">
-        <div class="n">${esc(t.name)}</div><div class="p">${esc(t.province)}</div></button>`).join("");
+        <div class="n">${esc(t.name)}</div>
+        ${t.thai ? `<div class="th">${esc(t.thai)}</div>` : ""}
+        <div class="p">${esc(t.province)}${t.reviews ? ` · <span class="rv">★ ${t.rating} (${fmtReviews(t.reviews)})</span>` : ""}</div></button>`).join("");
   }).join("");
   list.querySelectorAll(".item").forEach(el => el.onclick = () => select(el.dataset.id, true));
 }
@@ -238,20 +249,28 @@ function select(id, fly) {
   selectedId = id;
   const r = REGIONS[t.region];
   const gq = encodeURIComponent(t.mapsQuery);
+  const mapsHref = t.gmapsUrl || `https://www.google.com/maps/search/?api=1&query=${gq}`;
+  const dirHref = t.precision === "exact"
+    ? `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${gq}`;
   const note = t.precision === "approx"
-    ? `<div class="note">📍 The pin is approximate. Use “Open in Google Maps” for the exact location.</div>`
+    ? `<div class="note">📍 The location is uncertain — see the note at the end.</div>`
     : t.precision === "area"
-    ? `<div class="note">📍 This entry covers a district or region rather than one site; the circle marks the general area.</div>` : "";
+    ? `<div class="note">📍 This entry covers a district or region rather than one site; the pin marks the general area.</div>` : "";
+  const reviews = t.reviews
+    ? `<p class="reviews"><a target="_blank" rel="noopener" href="${mapsHref}">★ ${t.rating} · ${fmtReviews(t.reviews)} Google reviews</a></p>` : "";
   document.getElementById("detail").innerHTML = `
     <button class="back" id="back">← All temples</button>
     <div><span class="tag" style="background:${r.hex}">${r.label}</span></div>
     <h2>${esc(t.name)}</h2>
+    ${t.thai ? `<p class="thai" lang="th">${esc(t.thai)}</p>` : ""}
     <p class="prov">${esc(t.province)}</p>
+    ${reviews}
     ${t.group ? `<p class="group">Part of: ${esc(t.group)}</p>` : ""}
     <p class="focus">${esc(t.focus)}</p>
     <div class="actions">
-      <a class="btn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${gq}">Open in Google Maps ↗</a>
-      <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${gq}">Directions ↗</a>
+      <a class="btn primary" target="_blank" rel="noopener" href="${mapsHref}">Open in Google Maps ↗</a>
+      <a class="btn" target="_blank" rel="noopener" href="${dirHref}">Directions ↗</a>
     </div>
     ${note}
     ${t.text.split(/\n\s*\n/).map(p => `<p class="body">${esc(p)}</p>`).join("")}
@@ -260,7 +279,7 @@ function select(id, fly) {
   document.getElementById("side").classList.add("show-detail");
   document.getElementById("detail").scrollTop = 0;
   if (history.replaceState) history.replaceState(null, "", "#" + id);
-  const zoom = t.precision === "area" ? 10 : 13;
+  const zoom = t.precision === "area" ? 12 : 14;
   if (fly || map.getZoom() < 8) map.flyTo([t.lat, t.lng], Math.max(map.getZoom(), zoom), { duration: .8 });
   markers[t.id].openTooltip();
 }
